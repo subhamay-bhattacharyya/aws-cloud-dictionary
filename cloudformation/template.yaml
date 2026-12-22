@@ -33,6 +33,12 @@ Metadata:
           - LambdaBaseName
           - LambdaRoleBaseName
       - Label:
+          default: "API Gateway Configuration"
+        Parameters:
+          - ApiBaseName
+          - ApiDescription
+          - EndpointConfigurationType
+      - Label:
           default: "Advanced Configuration"
         Parameters:
           - CiSuffix
@@ -57,6 +63,12 @@ Metadata:
         default: "Lambda Function Base Name"
       LambdaRoleBaseName:
         default: "Lambda Execution Role Name"
+      ApiBaseName:
+        default: "API Base Name"
+      ApiDescription:
+        default: "API Description"
+      EndpointConfigurationType:
+        default: "Endpoint Configuration Type"
       CiSuffix:
         default: "CI Suffix"
 
@@ -100,7 +112,7 @@ Parameters:
 
   TableBaseName:
     Type: String
-    Default: "cloud-definition"
+    Default: "cloud-definitions"
     MinLength: 1
     MaxLength: 30
     AllowedPattern: "^[a-z0-9-]+$"
@@ -141,6 +153,30 @@ Parameters:
     ConstraintDescription: "Lambda role base name must be 1-64 characters and contain only alphanumeric characters and hyphens"
     Description: "Base name of the IAM role for Lambda function execution"
 
+  ApiBaseName:
+    Type: String
+    Default: "cloud-dictionary"
+    MinLength: 1
+    MaxLength: 20
+    AllowedPattern: "^[a-z0-9.-]+$"
+    ConstraintDescription: "API base name must be 1-20 characters and can only contain lowercase letters, numbers, hyphens, and dots"
+    Description: "Base name for the API Gateway REST API (project name, base name, account ID, environment, and region will be combined)"
+
+  ApiDescription:
+    Type: String
+    Default: "Cloud Dictionary REST API"
+    MaxLength: 1024
+    Description: "Description of the API Gateway REST API"
+
+  EndpointConfigurationType:
+    Type: String
+    Default: "REGIONAL"
+    AllowedValues:
+      - "REGIONAL"
+      - "EDGE"
+      - "PRIVATE"
+    Description: "Endpoint type of the API Gateway REST API"
+
   CiSuffix:
     Type: String
     Default: ""
@@ -153,7 +189,7 @@ Conditions:
 
 Resources:
 
-  DictionaryDynamoDBNestedStack:
+  DynamoDBTable:
     Type: AWS::CloudFormation::Stack
     DeletionPolicy: Delete
     UpdateReplacePolicy: Delete
@@ -187,7 +223,7 @@ Resources:
           Value: RootStack
       TimeoutInMinutes: 10
 
-  LambdaCWLogGroupNestedStack:
+  LambdaCWLogGroup:
     Type: AWS::CloudFormation::Stack
     DeletionPolicy: Delete
     UpdateReplacePolicy: Delete
@@ -221,7 +257,7 @@ Resources:
           Value: RootStack
       TimeoutInMinutes: 5
 
-  LambdaIAMRoleNestedStack:
+  LambdaIAMRole:
     Type: AWS::CloudFormation::Stack
     DeletionPolicy: Delete
     UpdateReplacePolicy: Delete
@@ -242,7 +278,7 @@ Resources:
         EnableLambdaBasicExecutionPolicy: "true"
         EnableDynamoDBReadWritePolicy: "true"
         EnableKMSPolicy: "true"
-        DynamoDBTableArn: !GetAtt DictionaryDynamoDBNestedStack.Outputs.TableArn
+        DynamoDBTableArn: !GetAtt DynamoDBTable.Outputs.TableArn
         LambdaBasicExecutionLogGroupArn: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${ProjectName}-${LambdaBaseName}-${Environment}-${AWS::Region}:*"
         CiSuffix: !Ref CiSuffix
 
@@ -257,12 +293,12 @@ Resources:
           Value: RootStack
       TimeoutInMinutes: 5
 
-  LambdaFunctionNestedStack:
+  LambdaFunction:
     Type: AWS::CloudFormation::Stack
     DeletionPolicy: Delete
     UpdateReplacePolicy: Delete
     DependsOn:
-      - LambdaCWLogGroupNestedStack
+      - LambdaCWLogGroup
     Metadata:
       com.aws.cloudformation.Context:
         why: "Invokes the nested Lambda function CloudFormation template to create the receipt processor function using the IAM execution role, log group, and DynamoDB table created by the other nested stacks"
@@ -277,13 +313,16 @@ Resources:
         LambdaFunctionBaseName: !Ref LambdaBaseName
         Environment: !Ref Environment
         Runtime: "python3.12"
-        Handler: "index.lambda_handler"
+        Handler: "index.handler"
         MemorySize: "256"
         Timeout: "60"
-        IAMRoleArn: !GetAtt LambdaIAMRoleNestedStack.Outputs.RoleArn
+        IAMRoleArn: !GetAtt LambdaIAMRole.Outputs.RoleArn
         LambdaLogGroup: !Sub "/aws/lambda/${ProjectName}-${LambdaBaseName}-${Environment}-${AWS::Region}"
-        DynamoDBTableName: !GetAtt DictionaryDynamoDBNestedStack.Outputs.TableName
         CiSuffix: !Ref CiSuffix
+        CustomNameValue: !Sub |
+          {
+            "DYNAMODB_TABLE_NAME": "${DynamoDBTable.Outputs.TableName}"
+          }
       Tags:
         - Key: Environment
           Value: !Ref Environment
@@ -295,27 +334,188 @@ Resources:
           Value: RootStack
       TimeoutInMinutes: 10
 
+  DictionaryRestApi:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested API Gateway REST API CloudFormation template to create the REST API for the Cloud Dictionary application"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create API Gateway REST APIs"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-api-gateway-rest-api/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        ApiBaseName: !Ref ApiBaseName
+        ApiDescription: !Ref ApiDescription
+        EndpointConfigurationType: !Ref EndpointConfigurationType
+        CreateRestApi: "true"
+        Environment: !Ref Environment
+        CiSuffix: !Ref CiSuffix
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: CloudDictionaryApi
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 5
+
+  GetDefinitionResource:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested API Gateway resource CloudFormation template to add the get-definition path under the existing REST API root"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create API Gateway resources"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-api-gateway-resource/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        PathPart: "get-definition"
+        RestApiId: !GetAtt DictionaryRestApi.Outputs.RestApiId
+        ParentId: !GetAtt DictionaryRestApi.Outputs.RestApiRootResourceId
+        Environment: !Ref Environment
+        # Left empty on purpose: a non-empty CiSuffix makes the nested template create a second REST API
+        CiSuffix: ""
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: CloudDictionaryApiResource
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 5
+
+  GetDefinitionMethod:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested API Gateway method CloudFormation template to add a GET method on the get-definition resource, integrated with the Cloud Dictionary Lambda function through AWS_PROXY"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create API Gateway methods and Lambda permissions"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-api-gateway-method/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        PathPart: "get-definition"
+        RestApiId: !GetAtt DictionaryRestApi.Outputs.RestApiId
+        ParentId: !GetAtt DictionaryRestApi.Outputs.RestApiRootResourceId
+        ExistingResourceId: !GetAtt GetDefinitionResource.Outputs.RestApiResourceId
+        RoutePath: "get-definition"
+        HttpMethod: "GET"
+        AuthorizationType: "NONE"
+        LambdaFunctionArn: !GetAtt LambdaFunction.Outputs.FunctionArn
+        IntegrationType: "AWS_PROXY"
+        IntegrationHttpMethod: "POST"
+        EnableCors: "true"
+        EnableDefault4xxCors: "true"
+        EnableDefault5xxCors: "true"
+        Environment: !Ref Environment
+        # Left empty on purpose: a non-empty CiSuffix makes the nested template create its own API and Lambda
+        CiSuffix: ""
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: CloudDictionaryApiMethod
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 5
+
+  ApiDeploymentStage:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    DependsOn:
+      - GetDefinitionMethod
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested deployment stage CloudFormation template to deploy the REST API and create the stage that serves the Cloud Dictionary endpoints. Runs after GetDefinitionMethod so the deployment includes the GET method."
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create API Gateway deployments and stages"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-api-gateway-deployment-stage/template.yaml"
+      Parameters:
+        ProjectName: !Ref ProjectName
+        Environment: !Ref Environment
+        # Left empty on purpose: a non-empty CiSuffix makes the nested template create its own REST API
+        CiSuffix: ""
+        RestApiId: !GetAtt DictionaryRestApi.Outputs.RestApiId
+        StageName: "v1"
+        StageDescription: "Cloud Dictionary API Stage - version 1"
+        MethodsDependencyVersion: "v1"
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: CloudDictionaryApiDeployment
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 5
+
 Outputs:
 
-  DictionaryDynamoDBTableName:
+  ApiInvokeUrl:
+    Description: "Invoke URL of the Cloud Dictionary API stage. Append /get-definition to call the GET method."
+    Value: !GetAtt ApiDeploymentStage.Outputs.InvokeUrl
+
+  GetDefinitionResourceId:
+    Description: "ID of the get-definition path resource created by the nested stack"
+    Value: !GetAtt GetDefinitionResource.Outputs.RestApiResourceId
+
+  GetDefinitionMethodId:
+    Description: "ID of the GET method on the get-definition resource"
+    Value: !GetAtt GetDefinitionMethod.Outputs.RestApiMethodId
+
+  RestApiId:
+    Description: "ID of the API Gateway REST API created by the nested stack"
+    Value: !GetAtt DictionaryRestApi.Outputs.RestApiId
+
+  RestApiRootResourceId:
+    Description: "Root resource ID of the API Gateway REST API created by the nested stack"
+    Value: !GetAtt DictionaryRestApi.Outputs.RestApiRootResourceId
+
+  DynamoDBTableName:
     Description: "Name of the DynamoDB table created by the nested stack"
-    Value: !GetAtt DictionaryDynamoDBNestedStack.Outputs.TableName
+    Value: !GetAtt DynamoDBTable.Outputs.TableName
 
-  DictionaryDynamoDBTableArn:
+  DynamoDBTableArn:
     Description: "ARN of the DynamoDB table created by the nested stack"
-    Value: !GetAtt DictionaryDynamoDBNestedStack.Outputs.TableArn
+    Value: !GetAtt DynamoDBTable.Outputs.TableArn
 
-  LambdaExecutionRoleArn:
+  LambdaIAMRoleArn:
     Description: "ARN of the Lambda execution role created by the nested stack"
-    Value: !GetAtt LambdaIAMRoleNestedStack.Outputs.RoleArn
+    Value: !GetAtt LambdaIAMRole.Outputs.RoleArn
 
-  LambdaExecutionRoleName:
+  LambdaIAMRoleName:
     Description: "Name of the Lambda execution role created by the nested stack"
-    Value: !GetAtt LambdaIAMRoleNestedStack.Outputs.RoleName
+    Value: !GetAtt LambdaIAMRole.Outputs.RoleName
   
   LambdaFunctionArn:
     Description: "ARN of the Lambda function created by the nested stack"
-    Value: !GetAtt LambdaFunctionNestedStack.Outputs.FunctionArn
+    Value: !GetAtt LambdaFunction.Outputs.FunctionArn
 
   ComputedLambdaFunctionName:
     Description: "Computed Lambda function name using project name, base name, environment, and region"
