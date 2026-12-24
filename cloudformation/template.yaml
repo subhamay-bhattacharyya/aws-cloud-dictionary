@@ -341,6 +341,7 @@ Resources:
         EnableLambdaBasicExecutionPolicy: "true"
         EnableDynamoDBReadWritePolicy: "true"
         EnableKMSPolicy: "true"
+        KMSKeyArn: !If [HasKmsKey, !Ref CWLogGroupKmsKey, ""]
         DynamoDBTableArn: !GetAtt DynamoDBTable.Outputs.TableArn
         LambdaBasicExecutionLogGroupArn: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${ProjectName}-${LambdaBaseName}-${Environment}-${AWS::Region}:*"
         CiSuffix: !Ref CiSuffix
