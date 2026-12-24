@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import App from './App';
 
-test('renders learn react link', () => {
+test('renders the Cloud Dictionary heading and search controls', () => {
   render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: /cloud dictionary/i })).toBeInTheDocument();
+  expect(screen.getByPlaceholderText(/search for a term/i)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /search/i })).toBeInTheDocument();
 });
