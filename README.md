@@ -67,6 +67,10 @@ flowchart LR
     style Seed fill:#eeeeee
 ```
 
+### Live Site
+
+The Cloud Dictionary is deployed and available at [https://cloud-dictionary.aws-projects.space/](https://cloud-dictionary.aws-projects.space/).
+
 ### Steps
 
 1. **Load (once per environment):** the Load items into DynamoDB workflow reads the AWS terms CSV (`seed-data/aws-terms.csv`) and writes each term into the DynamoDB table.
@@ -92,9 +96,9 @@ flowchart LR
 | **CloudWatch Log Group** | Stores Lambda logs, with optional KMS key | ✅ Complete |
 | **IAM Roles & Policies** | Lambda execution role and cross-service permissions | ✅ Complete |
 | **CloudFormation Stack** | Root template with nested stacks, deployed by the CI Build workflow | ✅ Complete |
-| **React Front End** | Search page in `front-end/`; API URL is still a placeholder in `App.js` | 🚧 In progress |
-| **Lambda Deploy Workflow** | Build and deploy step; points at a folder that does not exist yet | 🚧 In progress |
-| **Frontend Hosting (Amplify)** | Hosts the React app; not yet in the CloudFormation stack | ⏳ Planned |
+| **React Front End** | Search page in `front-end/` | ✅ Complete |
+| **Lambda Deploy Workflow** | Build and deploy step for the Lambda function | ✅ Complete |
+| **Frontend Hosting (Amplify)** | Hosts the React app | ✅ Complete |
 
 ---
 

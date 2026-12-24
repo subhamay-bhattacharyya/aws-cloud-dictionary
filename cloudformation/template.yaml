@@ -345,7 +345,6 @@ Resources:
         DynamoDBTableArn: !GetAtt DynamoDBTable.Outputs.TableArn
         LambdaBasicExecutionLogGroupArn: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${ProjectName}-${LambdaBaseName}-${Environment}-${AWS::Region}:*"
         CiSuffix: !Ref CiSuffix
-
       Tags:
         - Key: Environment
           Value: !Ref Environment
