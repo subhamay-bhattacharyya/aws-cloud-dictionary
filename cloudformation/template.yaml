@@ -39,10 +39,34 @@ Metadata:
           - ApiDescription
           - EndpointConfigurationType
       - Label:
+          default: "Amplify Frontend Configuration"
+        Parameters:
+          - AmplifyAppName
+          - AmplifyBranchName
+          - AmplifySubDomainName
+      - Label:
+          default: "API Custom Domain Configuration"
+        Parameters:
+          - DomainName
+          - HostedZoneId
+          - ApiSubDomainName
+      - Label:
           default: "Advanced Configuration"
         Parameters:
           - CiSuffix
     ParameterLabels:
+      DomainName:
+        default: "Domain Name"
+      HostedZoneId:
+        default: "Route 53 Hosted Zone ID"
+      ApiSubDomainName:
+        default: "API Subdomain Name"
+      AmplifyAppName:
+        default: "Amplify App Name"
+      AmplifyBranchName:
+        default: "Amplify Branch Name"
+      AmplifySubDomainName:
+        default: "Amplify Subdomain Name"
       NestedStacksS3BucketName:
         default: "S3 Bucket Name"
       KmsKey:
@@ -176,6 +200,45 @@ Parameters:
       - "EDGE"
       - "PRIVATE"
     Description: "Endpoint type of the API Gateway REST API"
+
+  AmplifyAppName:
+    Type: String
+    Default: "cloud-dictionary"
+    MinLength: 1
+    MaxLength: 60
+    Description: "Base name of the Amplify app (project name and environment are prefixed)"
+
+  AmplifyBranchName:
+    Type: String
+    Default: "main"
+    MinLength: 1
+    MaxLength: 255
+    Description: "Amplify branch that zip deployments are published to"
+
+  DomainName:
+    Type: String
+    Default: "aws-projects.space"
+    AllowedPattern: '^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$'
+    ConstraintDescription: "Must be a valid domain name, for example example.com"
+    Description: "Domain name shared by the API custom domain and the Amplify site. Must be the name of the Route 53 hosted zone identified by HostedZoneId."
+
+  AmplifySubDomainName:
+    Type: String
+    Default: "cloud-dictionary"
+    Description: "Optional subdomain prefix for the Amplify branch (e.g. www). Leave empty for the root domain."
+
+  HostedZoneId:
+    Type: AWS::Route53::HostedZone::Id
+    Description: "Public Route 53 hosted zone for DomainName, used to validate the API certificate and create the API alias record"
+
+  ApiSubDomainName:
+    Type: String
+    Default: "cloud-dictionary-api"
+    MinLength: 1
+    MaxLength: 63
+    AllowedPattern: '^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$'
+    ConstraintDescription: "Subdomain must be 1-63 letters, numbers, or hyphens, and cannot start or end with a hyphen"
+    Description: "Subdomain label for the API custom domain (API is served at <ApiSubDomainName>.<DomainName>)"
 
   CiSuffix:
     Type: String
@@ -475,7 +538,97 @@ Resources:
           Value: RootStack
       TimeoutInMinutes: 5
 
+  AmplifyFrontend:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested Amplify CloudFormation template to create the Amplify app and branch that host the frontend build. Deployments are uploaded as a .zip, so the app has no Git repository."
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create Amplify apps, branches, and domain associations"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-amplify-frontend-deploy/template.yaml"
+      Parameters:
+        AmplifyAppName: !Ref AmplifyAppName
+        BranchName: !Ref AmplifyBranchName
+        DomainName: !Ref DomainName
+        SubDomainPrefix: !Ref AmplifySubDomainName
+        EnableBasicAuth: "false"
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: AmplifyFrontend
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 10
+
+  ApiCustomDomain:
+    Type: AWS::CloudFormation::Stack
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    DependsOn:
+      - ApiDeploymentStage
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Invokes the nested API Gateway custom domain CloudFormation template to create the ACM certificate, regional custom domain, base path mapping to the v1 stage of the REST API, and Route 53 alias record for the API subdomain"
+        must:
+          - "Nested template must be accessible at the specified S3 location"
+          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
+          - "CloudFormation service must have permission to create ACM certificates, API Gateway domain names, and Route 53 records"
+          - "The v1 stage must exist before the base path mapping is created (DependsOn ApiDeploymentStage)"
+    Properties:
+      TemplateURL: !Sub "https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-api-gateway-custom-domain/template.yaml"
+      Parameters:
+        DomainName: !Ref DomainName
+        SubDomainName: !Ref ApiSubDomainName
+        HostedZoneId: !Ref HostedZoneId
+        StageName: "v1"
+        ResourcePathPart: "get-definition"
+        # Left empty on purpose: a non-empty CiSuffix makes the nested template create a second REST API
+        CiSuffix: ""
+        RestApiId: !GetAtt DictionaryRestApi.Outputs.RestApiId
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Component
+          Value: CloudDictionaryApiCustomDomain
+        - Key: ManagedBy
+          Value: RootStack
+      TimeoutInMinutes: 15
+
 Outputs:
+
+  ApiCustomDomainUrl:
+    Description: "HTTPS URL of the API custom domain"
+    Value: !GetAtt ApiCustomDomain.Outputs.CustomDomainUrl
+
+  ApiCustomDomainRegionalDomainName:
+    Description: "Regional API Gateway domain name that the API alias record points to"
+    Value: !GetAtt ApiCustomDomain.Outputs.RegionalDomainName
+
+  AmplifyAppId:
+    Description: "ID of the Amplify app created by the nested stack (used by the zip deploy script)"
+    Value: !GetAtt AmplifyFrontend.Outputs.AppId
+
+  AmplifyAppArn:
+    Description: "ARN of the Amplify app created by the nested stack"
+    Value: !GetAtt AmplifyFrontend.Outputs.AppArn
+
+  AmplifyDefaultDomain:
+    Description: "Default Amplify domain of the app created by the nested stack"
+    Value: !GetAtt AmplifyFrontend.Outputs.DefaultDomain
+
+  AmplifyBranchUrl:
+    Description: "URL of the Amplify deployment branch"
+    Value: !GetAtt AmplifyFrontend.Outputs.BranchUrl
 
   ApiInvokeUrl:
     Description: "Invoke URL of the Cloud Dictionary API stage. Append /get-definition to call the GET method."

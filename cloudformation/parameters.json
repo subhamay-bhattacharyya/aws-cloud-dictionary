@@ -1,5 +1,8 @@
 {
   "Environment": "devl",
-  "KmsKey": "SB-KMS",
-  "CiSuffix": ""
+  "CiSuffix": "",
+  "DomainName": "aws-projects.space",
+  "ApiSubDomainName": "cloud-dict-api",
+  "AmplifySubDomainName": "cloud-dictionary",
+  "HostedZoneId": "Z0019965XN60B1DQFBPF"
 }

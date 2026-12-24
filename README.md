@@ -23,7 +23,7 @@ A serverless web app for looking up AWS and cloud terms and their definitions, b
 
 The Cloud Dictionary lets a user search for a cloud or AWS term and read its definition. A React front end sends the search to an Amazon API Gateway endpoint. API Gateway invokes a Python AWS Lambda function, which looks the term up in an Amazon DynamoDB table and returns the definition.
 
-The dictionary data is a seed CSV of about 100 AWS terms (`seed-data/aws-terms.csv`). A GitHub Actions workflow loads it into DynamoDB. All infrastructure is defined in CloudFormation as nested stacks, so each environment is built from the same templates with different parameters.
+The AWS terms are stored as a CSV file (`seed-data/aws-terms.csv`, with `term` and `definition` columns) of about 100 terms. The Load items into DynamoDB GitHub Actions workflow reads this CSV and loads each term into the DynamoDB table. All infrastructure is defined in CloudFormation as nested stacks, so each environment is built from the same templates with different parameters.
 
 ---
 
@@ -69,7 +69,7 @@ flowchart LR
 
 ### Steps
 
-1. **Load (once per environment):** the Load items into DynamoDB workflow writes the seed CSV into the DynamoDB table.
+1. **Load (once per environment):** the Load items into DynamoDB workflow reads the AWS terms CSV (`seed-data/aws-terms.csv`) and writes each term into the DynamoDB table.
 2. **Search:** the user types a term in the React app, which sends `GET <API URL>/get-definition?term=<term>`.
 3. **Invoke:** API Gateway passes the request to the Lambda function.
 4. **Look up:** Lambda reads the term from the DynamoDB table.
@@ -87,8 +87,8 @@ flowchart LR
 | **API Gateway REST API** | Exposes `GET /get-definition?term=` to the front end | ✅ Complete |
 | **Lambda Function** | Looks up a term in DynamoDB and returns `200`, `400`, `404`, or `500` | ✅ Complete |
 | **DynamoDB Table** | Stores terms and definitions; point-in-time recovery is configurable | ✅ Complete |
-| **Seed Data** | About 100 AWS terms in `seed-data/aws-terms.csv` | ✅ Complete |
-| **Data Loader Workflow** | Batch-writes the seed CSV into DynamoDB from GitHub Actions | ✅ Complete |
+| **Seed Data** | About 100 AWS terms stored as CSV (`term,definition`) in `seed-data/aws-terms.csv` | ✅ Complete |
+| **Data Loader Workflow** | Reads the AWS terms CSV and batch-writes them into DynamoDB from GitHub Actions | ✅ Complete |
 | **CloudWatch Log Group** | Stores Lambda logs, with optional KMS key | ✅ Complete |
 | **IAM Roles & Policies** | Lambda execution role and cross-service permissions | ✅ Complete |
 | **CloudFormation Stack** | Root template with nested stacks, deployed by the CI Build workflow | ✅ Complete |
@@ -194,7 +194,7 @@ Everything is deployed from GitHub Actions using AWS OIDC (no long-lived AWS key
 | 1 | Setup AWS Environments (`setup-environments.yaml`) | Creates the GitHub environments used by the other workflows |
 | 2 | CI Build Workflow (`ci.yaml`) | Validates and deploys the root CloudFormation stack |
 | 3 | Build and Deploy Lambda (`deploy-lambda.yaml`) | Packages the Lambda code and updates the function |
-| 4 | Load items into DynamoDB (`dynamodb-load.yaml`) | Batch-writes the seed CSV into the DynamoDB table |
+| 4 | Load items into DynamoDB (`dynamodb-load.yaml`) | Reads the AWS terms stored in the seed CSV (`seed-data/aws-terms.csv`) and batch-writes them into the DynamoDB table |
 | 5 | Deploy Frontend (`deploy-frontend-app.yaml`) | Builds the React app and publishes it to Amplify |
 | Teardown | Delete Stack (`delete.yaml`) | Deletes the CloudFormation stack (requires confirmation) |
 
@@ -224,8 +224,8 @@ For each GitHub environment (`ci`, `devl`, and any others you use), go to **Sett
 | `AWS_ENVIRONMENT` | `devl` | Lambda workflows (function name) |
 | `AWS_OIDC_ROLE_NAME` | `github-actions-deploy` | All workflows |
 | `LAMBDA_PACKAGES_S3_BUCKET_NAME` | `my-lambda-packages-bucket` | Lambda workflows |
-| `PYTHON_VERSION` | `3.13` | Lambda and DynamoDB workflows |
-| `NODE_VERSION` | `20` | Frontend workflow |
+| `PYTHON_VERSION` | `3.12` | Lambda and DynamoDB workflows |
+| `NODE_VERSION` | `v26.15.1` | Frontend workflow |
 | `BRANCH_NAME` | `main` (optional, default `main`) | Frontend workflow |
 | `BUILD_DIR` | `build` or `dist` (optional, default `build`) | Frontend workflow |
 
