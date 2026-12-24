@@ -8,8 +8,9 @@
 - [x] AWS Lambda Function.
 - [x] Implement the Lambda code.
 - [x] API Gateway.
+- [x] AWS Amplify.
+- [x] Update README.
 
 ## Pending 🏗️
 
-- [ ] AWS Amplify.
-- [ ] Update README.
+- None
