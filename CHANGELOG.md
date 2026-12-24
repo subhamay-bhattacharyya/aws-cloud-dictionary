@@ -12,6 +12,11 @@
 - Update API URL in App component for cloud dictionary integration
 - Update CI workflows and README for improved deployment clarity
 - Update CloudFormation template description for clarity on resources created
+- Upgrade actions/checkout to v7.0.1 and update progress tracker
+
+### 📚 Documentation
+
+- Update CHANGELOG.md [skip ci]
 
 ### ⚙️ Miscellaneous Tasks
 
