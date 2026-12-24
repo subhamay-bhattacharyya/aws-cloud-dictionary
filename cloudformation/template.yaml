@@ -2,11 +2,12 @@ AWSTemplateFormatVersion: '2010-09-09'
 
 Description: |
   Root CloudFormation template for Cloud Dictionary Application. Creates:
-  - DynamoDB Receipts table with event streams and point-in-time recovery
+  - DynamoDB table for storing definitions
   - CloudWatch Logs log group for the Lambda function
   - IAM execution role for the Lambda function
   - Cloud Dictionary Lambda function
   - API Gateway for the Cloud Dictionary Lambda function
+  - Amplify frontend app and branch for the Cloud Dictionary UI
 
 
 Metadata:
