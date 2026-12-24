@@ -1,8 +1,27 @@
 ## [unreleased]
 
+### 🚀 Features
+
+- Add project_name input to deploy workflow for Lambda
+
+### 🐛 Bug Fixes
+
+- Update deploy workflow to use project_name input and improve naming conventions
+- Ensure newline at end of package-lock.json
+- Correct API URL in App.js and remove unnecessary whitespace in App.css
+
+### 🧪 Testing
+
+- Update App.test.js to verify Cloud Dictionary heading and search controls
+## [Rel-003-20261224181848] - 2026-12-24
+
 ### 🐛 Bug Fixes
 
 - Update deploy workflow to load stack configuration and streamline deployment process
+
+### 📚 Documentation
+
+- Update CHANGELOG.md [skip ci]
 ## [Rel-002-20261224172004] - 2026-12-24
 
 ### 🚀 Features
