@@ -1,5 +1,10 @@
 ## [unreleased]
 
+### 🐛 Bug Fixes
+
+- Update deploy workflow to load stack configuration and streamline deployment process
+## [Rel-002-20261224172004] - 2026-12-24
+
 ### 🚀 Features
 
 - Add CloudFormation templates and configuration for AWS Cloud Dictionary application
@@ -16,6 +21,7 @@
 
 ### 📚 Documentation
 
+- Update CHANGELOG.md [skip ci]
 - Update CHANGELOG.md [skip ci]
 
 ### ⚙️ Miscellaneous Tasks
