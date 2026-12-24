@@ -8,6 +8,19 @@ on:
         description: "The environment to deploy into"
         required: true
         type: environment
+      project_name:
+        description: "The name of the project to deploy"
+        required: true
+        type: choice
+        options:
+          - proj-ztc
+      lambda_function_name:
+        description: "The name of the Lambda function to deploy"
+        required: true
+        type: choice
+        options:
+          - cloud-dictionary
+
 
 permissions:
   contents: read
